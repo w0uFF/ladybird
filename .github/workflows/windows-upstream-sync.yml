@@ -86,6 +86,9 @@ jobs:
           CANDIDATE: ${{ needs.sync.outputs.candidate }}
         run: |
           if ((git rev-parse HEAD) -ne $env:CANDIDATE) { throw 'Candidate revision mismatch' }
+      - name: Prepare compatible Clang toolchain
+        shell: pwsh
+        run: ./Meta/WindowsFork/PrepareToolchain.ps1
       - name: Build native Windows Release
         uses: ./.github/actions/build
         with:
@@ -107,6 +110,17 @@ jobs:
           name: ladybird-windows-x64-${{ needs.sync.outputs.candidate }}
           path: Install/
           if-no-files-found: error
+          retention-days: 7
+      - name: Upload configuration diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-p0-config-diagnostics
+          path: |
+            Build/vcpkg-manifest-install.log
+            Build/CMakeFiles/CMakeConfigureLog.yaml
+            Build/vcpkg-release/buildtrees/angle/*.log
+          if-no-files-found: ignore
           retention-days: 7
       - name: Upload test log
         if: always()
