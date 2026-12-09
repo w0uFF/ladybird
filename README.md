@@ -13,6 +13,12 @@ Our focus is native Windows 11 x64 compilation, compatibility, stability, testin
 
 The `master` branch is kept as a clean upstream mirror; Windows-specific development takes place on `windows-dev`.
 
+### Automatic upstream synchronization
+
+This fork automatically checks the official [Ladybird repository](https://github.com/LadybirdBrowser/ladybird) every hour and synchronizes new upstream commits into `master`, then integrates them into `windows-dev` while preserving our Windows-specific changes. Merge conflicts stop integration for manual review. Only commits that pass the native Windows build and regression tests are eligible for promotion to `windows-stable`. Synchronization is scheduled rather than instantaneous.
+
+[Upstream synchronization and Windows CI workflow](https://github.com/w0uFF/ladybird/actions/workflows/windows-upstream-sync.yml)
+
 ---
 
 ## About Ladybird (upstream)
