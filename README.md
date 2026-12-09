@@ -1,4 +1,21 @@
-# Ladybird
+# Ladybird — Windows Port
+
+> [!NOTE]
+> This is an unofficial fork of [Ladybird](https://github.com/LadybirdBrowser/ladybird), maintained solely to work on its native Windows port. It is not a separate browser project or an official Windows release.
+
+**Original project:** [LadybirdBrowser/ladybird](https://github.com/LadybirdBrowser/ladybird) · [ladybird.org](https://ladybird.org)
+
+Our focus is native Windows 11 x64 compilation, compatibility, stability, testing and distribution, without replacing Ladybird's independent browser engine or requiring WSL2. We aim to keep changes minimal and aligned with upstream. Native Windows builds remain experimental.
+
+- [Windows development baseline and build instructions](Documentation/WindowsForkBaseline.md)
+- [Windows build and verification status](https://github.com/w0uFF/ladybird/actions)
+- [Upstream Windows support tracking issue](https://github.com/LadybirdBrowser/ladybird/issues/38)
+
+The `master` branch is kept as a clean upstream mirror; Windows-specific development takes place on `windows-dev`.
+
+---
+
+## About Ladybird (upstream)
 
 [Ladybird](https://ladybird.org) is a truly independent web browser, using a novel engine based on web standards.
 
