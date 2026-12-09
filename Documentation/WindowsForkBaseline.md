@@ -30,3 +30,11 @@ The job limit is a conservative starting point for local systems with 32 GiB RAM
 - P1: package the installed tree with runtime libraries, resources, helper executables and applicable licenses; verify on a clean Windows machine without the compiler toolchain.
 
 Upstream [Windows tracking issue](https://github.com/LadybirdBrowser/ladybird/issues/38). Upstream CI uses Blacksmith runners; its release workflow excludes forks. A fork-specific GitHub-hosted Windows workflow is needed to validate CI independently.
+
+## Automated upstream integration
+
+The fork workflow `.github/workflows/windows-upstream-sync.yml` checks upstream at minute 17 of each hour, on `windows-dev` pushes, or by manual dispatch. For GitHub scheduled workflows to run, enable Actions and set `windows-dev` as the repository default branch (leave `master` a clean upstream mirror). GitHub schedules are best-effort, and the concurrency group serializes long verification runs. No extra long-lived token is configured.
+
+The sync job refuses a divergent mirror, merges upstream into development without force-pushing, and fails on conflicts with the conflicting paths in the run summary. The Windows job checks out the exact candidate SHA, uses the upstream Release build action, requires an installed executable and runs the upstream regression suite with the same accessibility exclusions as upstream CI. Stable promotion occurs only after verification and artifact upload succeed, via a non-force push of the tested commit, provided development still points to that candidate at the pre-push check. The stable branch is not created until a successful run. CI-verified does not imply a manually validated or production-ready browser.
+
+If a run cannot push due to branch protection or workflow-file permissions, stop and inspect the error; never bypass the guard by force-pushing. GitHub may suppress recursive push-triggered runs for its built-in token; the verification and promotion jobs are therefore part of the same workflow.
