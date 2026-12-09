@@ -1,0 +1,143 @@
+name: Upstream sync and Windows verification
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [windows-dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ladybird-windows-integration
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'w0uFF/ladybird' && github.ref == 'refs/heads/windows-dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      candidate: ${{ steps.sync.outputs.candidate }}
+      needs_build: ${{ steps.sync.outputs.needs_build }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: windows-dev
+          fetch-depth: 0
+      - name: Fast-forward mirror and integrate upstream
+        id: sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin master windows-dev
+          git fetch --no-tags https://github.com/LadybirdBrowser/ladybird.git refs/heads/master
+          upstream=$(git rev-parse FETCH_HEAD)
+          mirror=$(git rev-parse origin/master)
+          dev=$(git rev-parse origin/windows-dev)
+          if ! git merge-base --is-ancestor "$mirror" "$upstream"; then
+            echo '::error::master has diverged from upstream; refusing to overwrite it.'
+            exit 1
+          fi
+          if [[ "$mirror" != "$upstream" ]]; then
+            git push origin "$upstream:refs/heads/master"
+          fi
+          git checkout --detach "$dev"
+          if ! git merge --no-edit "$upstream"; then
+            echo '::error::Upstream integration failed. No candidate pushed; resolve conflicts on windows-dev.'
+            git diff --name-only --diff-filter=U | tee -a "$GITHUB_STEP_SUMMARY"
+            git merge --abort || true
+            exit 1
+          fi
+          candidate=$(git rev-parse HEAD)
+          if [[ "$candidate" != "$dev" ]]; then
+            git push origin "$candidate:refs/heads/windows-dev"
+          fi
+          stable=$(git ls-remote --heads origin refs/heads/windows-stable)
+          stable_sha=$(printf '%s' "$stable" | cut -f1)
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          if [[ "$candidate" == "$stable_sha" ]]; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'Upstream: %s\n\nCandidate: %s\n' "$upstream" "$candidate" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: sync
+    if: needs.sync.outputs.needs_build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.sync.outputs.candidate }}
+          persist-credentials: false
+      - name: Verify candidate revision
+        shell: pwsh
+        env:
+          CANDIDATE: ${{ needs.sync.outputs.candidate }}
+        run: |
+          if ((git rev-parse HEAD) -ne $env:CANDIDATE) { throw 'Candidate revision mismatch' }
+      - name: Build native Windows Release
+        uses: ./.github/actions/build
+        with:
+          os: Windows
+          arch: x86_64
+          toolchain: ClangCL
+          build_preset: Release
+          use_caches: 'false'
+      - name: Verify installed executable
+        shell: pwsh
+        run: |
+          if (-not (Get-ChildItem Install -Recurse -Filter ladybird.exe | Select-Object -First 1)) { throw 'Installed ladybird.exe not found' }
+      - name: Run upstream regression tests
+        shell: pwsh
+        run: ctest --test-dir Build --parallel 2 --output-on-failure --timeout 1800 --no-tests=error -E 'LibWebAccessibilityBridge|AccessibilityBridgeMac'
+      - name: Upload CI-verified installed tree
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ladybird-windows-x64-${{ needs.sync.outputs.candidate }}
+          path: Install/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-test-log
+          path: Build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
+  promote:
+    needs: [sync, verify]
+    if: needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.sync.outputs.candidate }}
+          fetch-depth: 0
+      - name: Promote only the verified commit
+        shell: bash
+        env:
+          CANDIDATE: ${{ needs.sync.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          git fetch origin windows-dev
+          if [[ "$(git rev-parse origin/windows-dev)" != "$CANDIDATE" ]]; then
+            echo '::notice::windows-dev advanced during verification; no promotion.'
+            exit 0
+          fi
+          # Never force-push; a divergent stable branch must be investigated.
+          git push origin "$CANDIDATE:refs/heads/windows-stable"
+          printf 'CI-verified stable revision: %s\n' "$CANDIDATE" >> "$GITHUB_STEP_SUMMARY"
