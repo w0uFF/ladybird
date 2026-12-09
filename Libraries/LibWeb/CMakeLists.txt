@@ -273,7 +273,6 @@ set(SOURCES
     Geometry/DOMRectList.cpp
     Geometry/DOMRectReadOnly.cpp
     HighResolutionTime/TimeOrigin.cpp
-    HTML/BitmapDecodedImageData.cpp
     HTML/AnimationFrameCallbackDriver.cpp
     HTML/AttributeNames.cpp
     HTML/AutoplaySettings.cpp
@@ -315,7 +314,6 @@ set(SOURCES
     HTML/EventNames.cpp
     HTML/EventSource.cpp
     HTML/External.cpp
-    HTML/Focus.cpp
     HTML/FormAssociatedElement.cpp
     HTML/FormControlInfrastructure.cpp
     HTML/FormDataEvent.cpp
@@ -416,8 +414,6 @@ set(SOURCES
     HTML/Scripting/WorkletEnvironmentSettingsObject.cpp
     HTML/SessionHistoryEntry.cpp
     HTML/SharedResourceRequest.cpp
-    HTML/AnimatedBitmapDecodedImageData.cpp
-    HTML/AnimatedDecodedImageData.cpp
     HTML/SharedWorkerGlobalScope.cpp
     HTML/SourceSnapshotParams.cpp
     HTML/TargetSnapshotParams.cpp
@@ -429,8 +425,6 @@ set(SOURCES
     HTML/SupportedImageTypes.cpp
     HTML/SyntaxHighlighter/SyntaxHighlighter.cpp
     HTML/TagNames.cpp
-    HTML/TextDirective.cpp
-    HTML/TextDirectiveGenerator.cpp
     HTML/TextTrack.cpp
     HTML/TextTrackList.cpp
     HTML/Timer.cpp
@@ -472,7 +466,6 @@ set(SOURCES
     Layout/Node.cpp
     Layout/NodeArena.cpp
     Layout/RenderDocument.cpp
-    Layout/SearchableText.cpp
     Layout/TextNode.cpp
     Layout/TreeBuilder.cpp
     Layout/UpdateLayout.cpp
@@ -542,7 +535,6 @@ set(SOURCES
     ResizeObserver/ResizeObserver.cpp
     ResourceTiming/PerformanceResourceTiming.cpp
     Selection/Selection.cpp
-    Selection/CaretNavigation.cpp
     Selection/SelectionModifier.cpp
     ServiceWorker/Cache.cpp
     ServiceWorker/EventNames.cpp
@@ -560,9 +552,7 @@ set(SOURCES
     SVG/SMILTimeContainer.cpp
     SVG/SVGAElement.cpp
     SVG/SVGAngle.cpp
-    SVG/SVGAnimatedBoolean.cpp
     SVG/SVGAnimatedEnumeration.cpp
-    SVG/SVGAnimatedInteger.cpp
     SVG/SVGAnimatedLength.cpp
     SVG/SVGAnimatedLengthList.cpp
     SVG/SVGAnimatedNumber.cpp
@@ -576,32 +566,10 @@ set(SOURCES
     SVG/SVGAnimationElement.cpp
     SVG/SVGCircleElement.cpp
     SVG/SVGClipPathElement.cpp
-    SVG/SVGComponentTransferFunctionElement.cpp
     SVG/SVGDecodedImageData.cpp
     SVG/SVGElement.cpp
     SVG/SVGEllipseElement.cpp
-    SVG/SVGFEBlendElement.cpp
-    SVG/SVGFEColorMatrixElement.cpp
-    SVG/SVGFEComponentTransferElement.cpp
-    SVG/SVGFECompositeElement.cpp
-    SVG/SVGFEConvolveMatrixElement.cpp
-    SVG/SVGFEDiffuseLightingElement.cpp
-    SVG/SVGFEDisplacementMapElement.cpp
-    SVG/SVGFEDistantLightElement.cpp
-    SVG/SVGFEDropShadowElement.cpp
-    SVG/SVGFEFloodElement.cpp
-    SVG/SVGFEGaussianBlurElement.cpp
     SVG/SVGFEImageElement.cpp
-    SVG/SVGFEMergeElement.cpp
-    SVG/SVGFEMergeNodeElement.cpp
-    SVG/SVGFEMorphologyElement.cpp
-    SVG/SVGFEOffsetElement.cpp
-    SVG/SVGFEPointLightElement.cpp
-    SVG/SVGFESpecularLightingElement.cpp
-    SVG/SVGFESpotLightElement.cpp
-    SVG/SVGFETurbulenceElement.cpp
-    SVG/SVGFilterElement.cpp
-    SVG/SVGFilterPrimitiveStandardAttributes.cpp
     SVG/SVGFitToViewBox.cpp
     SVG/SVGForeignObjectElement.cpp
     SVG/SVGGeometryElement.cpp
@@ -859,10 +827,30 @@ sync_rust_crate_ffi_headers(
         MathML/MathMLMspaceElement.h
         SVG/SVGDefsElement.h
         SVG/SVGDescElement.h
+        SVG/SVGFEBlendElement.h
+        SVG/SVGFEColorMatrixElement.h
+        SVG/SVGFEComponentTransferElement.h
+        SVG/SVGFECompositeElement.h
+        SVG/SVGFEConvolveMatrixElement.h
+        SVG/SVGFEDiffuseLightingElement.h
+        SVG/SVGFEDisplacementMapElement.h
+        SVG/SVGFEDistantLightElement.h
+        SVG/SVGFEDropShadowElement.h
+        SVG/SVGFEFloodElement.h
         SVG/SVGFEFuncAElement.h
         SVG/SVGFEFuncBElement.h
         SVG/SVGFEFuncGElement.h
         SVG/SVGFEFuncRElement.h
+        SVG/SVGFEGaussianBlurElement.h
+        SVG/SVGFEMergeElement.h
+        SVG/SVGFEMergeNodeElement.h
+        SVG/SVGFEMorphologyElement.h
+        SVG/SVGFEOffsetElement.h
+        SVG/SVGFEPointLightElement.h
+        SVG/SVGFESpecularLightingElement.h
+        SVG/SVGFESpotLightElement.h
+        SVG/SVGFETurbulenceElement.h
+        SVG/SVGFilterElement.h
         SVG/SVGGElement.h
         SVG/SVGMetadataElement.h
         SVG/SVGPathElement.h

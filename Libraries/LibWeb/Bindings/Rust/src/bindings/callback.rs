@@ -13,19 +13,20 @@ use core::ptr::NonNull;
 
 use libjs_rust::api::{
     EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, ForeignCellMember, Gc, Member, Object,
-    PropertyKey, Realm, ThrowCompletionOr, Trace, Value, Vm, call, construct,
+    PropertyKey, Realm, ScriptOrModule, ThrowCompletionOr, Trace, Value, Vm, call, construct,
 };
 
-use crate::bindings::conversions::{ToJs, to_promise};
+use crate::bindings::conversions::{ToJs, to_promise_in_realm};
 use crate::bindings::cpp_cell::{LentCppCell, cpp_class};
 use crate::bindings::environment_settings_object::{CppEnvironmentSettingsObject, settings_object_of_realm};
 use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::report_an_exception_to_global_object;
 use crate::bindings::promise::{WebIdlPromise, create_rejected_promise};
+use crate::bindings::world_boundary::verify_value_is_of_world_of_realm;
 use crate::bindings::{CallContext, Exception};
 use crate::html::environments::{
     clean_up_after_running_a_callback, clean_up_after_running_script, incumbent_settings_object,
-    prepare_to_run_a_callback, prepare_to_run_script,
+    prepare_to_run_a_callback, prepare_to_run_script, run_in_realm_of_world,
 };
 
 unsafe extern "C" {
@@ -249,7 +250,7 @@ impl CallbackType {
         vm: &Vm,
         this_argument: Option<Value>,
         arguments: &[Value],
-        convert: impl FnOnce(&Vm, Value) -> ThrowCompletionOr<T>,
+        convert: impl FnOnce(&Vm, Gc<Realm>, Value) -> ThrowCompletionOr<T>,
     ) -> (Gc<Realm>, ThrowCompletionOr<T>) {
         // 1. Let completion be an uninitialized variable.
 
@@ -267,7 +268,7 @@ impl CallbackType {
             // 1. Note: This is only possible when the callback function came from an attribute marked with [LegacyTreatNonObjectAsNull].
 
             // 2. Return the result of converting undefined to the callback function’s return type.
-            return (realm, convert(vm, Value::UNDEFINED));
+            return (realm, convert(vm, realm, Value::UNDEFINED));
         }
 
         // 6. Let relevant settings be realm’s settings object.
@@ -284,16 +285,20 @@ impl CallbackType {
             Err(exception) => return (realm, Err(exception.throw(&CallContext::new(vm, realm)))),
         };
 
-        // FIXME: 10. Let jsArgs be the result of converting args to a JavaScript arguments list.
-        //            If this throws an exception, set completion to the completion value representing the thrown exception and jump to the step labeled return.
+        verify_arguments_are_of_world_of_realm(vm, realm, this_argument, arguments);
 
-        // 11. Let callResult be Call(F, thisArg, jsArgs).
-        let call_result = call(vm, Value::from_object(function_object), this_argument, arguments);
+        let completion = run_in_realm_of_world(vm, realm, &relevant_settings, ScriptOrModule::Empty, || {
+            // FIXME: 10. Let jsArgs be the result of converting args to a JavaScript arguments list.
+            //            If this throws an exception, set completion to the completion value representing the thrown exception and jump to the step labeled return.
 
-        // 12. If callResult is an abrupt completion, set completion to callResult and jump to the step labeled return.
-        // 13. Set completion to the result of converting callResult.[[Value]] to an IDL value of the same type as callable’s
-        //     return type. If this throws an exception, set completion to the completion value representing the thrown exception.
-        let completion = call_result.and_then(|value| convert(vm, value));
+            // 11. Let callResult be Call(F, thisArg, jsArgs).
+            let call_result = call(vm, Value::from_object(function_object), this_argument, arguments);
+
+            // 12. If callResult is an abrupt completion, set completion to callResult and jump to the step labeled return.
+            // 13. Set completion to the result of converting callResult.[[Value]] to an IDL value of the same type as callable’s
+            //     return type. If this throws an exception, set completion to the completion value representing the thrown exception.
+            call_result.and_then(|value| convert(vm, realm, value))
+        });
 
         // 14. Return: at this point completion will be set to an IDL value or an abrupt completion.
         //     1. Clean up after running a callback with stored settings.
@@ -315,7 +320,7 @@ impl CallbackType {
         exception_behavior: ExceptionBehavior,
     ) -> ThrowCompletionOr<Value> {
         // FIXME: This does no conversion.
-        let (relevant_realm, completion) = self.invoke(vm, this_argument, arguments, |_, value| Ok(value));
+        let (relevant_realm, completion) = self.invoke(vm, this_argument, arguments, |_, _, value| Ok(value));
 
         //     3. If completion is an IDL value, return completion.
         let Err(error) = completion else {
@@ -376,7 +381,7 @@ impl CallbackType {
         let mut function = Value::from_object(object);
 
         // 10. If ! IsCallable(O) is false, then:
-        let completion = 'completion: {
+        let completion = run_in_realm_of_world(vm, realm, &relevant_settings, ScriptOrModule::Empty, || 'completion: {
             if !object.is_function() {
                 // 1. Let getResult be Get(O, opName).
                 // 2. If getResult is an abrupt completion, set completion to getResult and jump to the step labeled return.
@@ -397,6 +402,8 @@ impl CallbackType {
                 this_argument = Value::from_object(object);
             }
 
+            verify_arguments_are_of_world_of_realm(vm, realm, this_argument, arguments);
+
             // FIXME: 11. Let esArgs be the result of converting args to an ECMAScript arguments list. If this throws an exception, set completion to the completion value representing the thrown exception and jump to the step labeled return.
 
             // 12. Let callResult be Call(X, thisArg, esArgs).
@@ -404,7 +411,7 @@ impl CallbackType {
             // 14. Set completion to the result of converting callResult.[[Value]] to an IDL value of the same type as the operation’s return type.
             // FIXME: This does no conversion.
             call(vm, function, this_argument, arguments)
-        };
+        });
 
         // 15. Return: at this point completion will be set to an ECMAScript completion value.
         //     1. Clean up after running a callback with stored settings.
@@ -416,6 +423,19 @@ impl CallbackType {
         // NB: No operation of a callback interface that the bindings implement returns a promise, so the steps that
         //     follow, which convert the abrupt completion to a rejected promise, are never reached.
         completion
+    }
+}
+
+/// Verifies that the this value and the arguments that LibWeb hands a callback are of the wrapper world of the realm
+/// of the callback, if they are objects.
+#[inline(always)]
+#[track_caller]
+fn verify_arguments_are_of_world_of_realm(vm: &Vm, realm: Gc<Realm>, this_argument: Value, arguments: &[Value]) {
+    verify_value_is_of_world_of_realm(vm, realm, this_argument, "the this value of a callback", &String::new);
+    for (index, argument) in arguments.iter().enumerate() {
+        verify_value_is_of_world_of_realm(vm, realm, *argument, "the argument of a callback at index", &|| {
+            index.to_string()
+        });
     }
 }
 
@@ -499,6 +519,8 @@ impl CallbackFunction {
             .prepare_to_run(vm, realm, true)
             .map_err(|exception| exception.throw(&CallContext::new(vm, realm)))?;
 
+        verify_arguments_are_of_world_of_realm(vm, realm, Value::UNDEFINED, arguments);
+
         // FIXME: 9. Let jsArgs be the result of converting args to a JavaScript arguments list. If this throws an exception, set completion to the completion value representing the thrown exception and jump to the step labeled return.
 
         // 10. Let callResult be Completion(Construct(F, jsArgs)).
@@ -507,7 +529,9 @@ impl CallbackFunction {
         //     callable’s return type.
         //     If this throws an exception, set completion to the completion value representing the thrown exception.
         // FIXME: This does no conversion.
-        let completion = construct(vm, function_value.as_function(), arguments, None).map(Value::from_object);
+        let completion = run_in_realm_of_world(vm, realm, &relevant_settings, ScriptOrModule::Empty, || {
+            construct(vm, function_value.as_function(), arguments, None).map(Value::from_object)
+        });
 
         // 13. Return: at this point completion will be set to an IDL value or an abrupt completion.
         //     1. Clean up after running a callback with stored settings.
@@ -661,7 +685,7 @@ impl PromiseCallbackFunction {
     /// Invokes the callback function with the this value and the arguments, https://webidl.spec.whatwg.org/#invoke-a-callback-function:
     /// the promise that it returns, or one rejected with what it throws.
     pub(crate) fn invoke(&self, vm: &Vm, this_value: Option<Value>, arguments: &[Value]) -> WebIdlPromise {
-        let (relevant_realm, completion) = self.0.invoke(vm, this_value, arguments, to_promise);
+        let (relevant_realm, completion) = self.0.invoke(vm, this_value, arguments, to_promise_in_realm);
 
         match completion {
             //     3. If completion is an IDL value, return completion.

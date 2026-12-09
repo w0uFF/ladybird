@@ -3044,6 +3044,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     dom_config.includes = vec![
         "AK/Utf16FlyString.h".to_string(),
         "AK/Utf16String.h".to_string(),
+        "LibCompositing/RustFFI.h".to_string(),
         "LibGC/CAPI.h".to_string(),
         "LibGC/Member.h".to_string(),
         "LibGC/Ptr.h".to_string(),
@@ -3117,6 +3118,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         "ToggleAttributeForce".to_string(),
         "LocatedNamespace".to_string(),
         "LocatedNamespaceKind".to_string(),
+        "DecodedImageKind".to_string(),
+        "DecodedImageDataFacts".to_string(),
+        "VectorSizing".to_string(),
+        "VectorNaturalSize".to_string(),
+        "VectorImagePaint".to_string(),
+        "DocumentStateChange".to_string(),
+        "AnimatedImageFactsForTesting".to_string(),
     ];
     for (rust_name, cpp_name) in [
         ("NodeCell", "Web::DOM::Node"),
@@ -3157,6 +3165,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("StyleNodeField", "Web::CSS::StyleNodeID"),
         ("TreeScopeField", "Web::CSS::TreeScopeID"),
         ("StyleEngineHostField", "Web::Layout::RustFFI::DocumentHost*"),
+        // NB: The document host and the begun read of a document's layout, which text directives search.
+        ("DocumentHost", "Web::Layout::RustFFI::DocumentHost"),
+        ("BegunRead", "Web::Layout::RustFFI::BegunRead"),
+        // NB: The row of an image, onto which the areas of its image map are published.
+        ("NodeSlotId", "Compositing::RustFFI::NodeSlotId"),
         ("CppNodeFlags", "Web::DOM::CppNodeFlags"),
         ("QualifiedNameField", "Web::DOM::QualifiedName"),
         ("QualifiedNameImpl", "Web::DOM::QualifiedName::Impl"),
@@ -3193,7 +3206,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     //     the table above.
     dom_config.export.exclude.push("ladybird_input_type_facts".to_string());
     dom_config.after_includes.get_or_insert_with(String::new).push_str(
-        "\nnamespace Web::DOM { class AbstractRange; class DOMEventListener; class Document; class Element; class Event; class EventTarget; class IDLEventListener; class MutationObserver; class Node; class ShadowRoot; struct MoveScope; }\nnamespace Web::Bindings { class GCAllocatedWrappable; }\nnamespace Web::HTML { class CustomElementRegistry; class Window; }\nnamespace Web::Layout::RustFFI { struct DocumentHost; }\nnamespace Web::CSS::Parser::ValueParserFFI { struct DeclarationBlock; }",
+        "\nnamespace Web::DOM { class AbstractRange; class DOMEventListener; class Document; class Element; class Event; class EventTarget; class IDLEventListener; class MutationObserver; class Node; class ShadowRoot; struct MoveScope; }\nnamespace Web::Bindings { class GCAllocatedWrappable; }\nnamespace Web::HTML { class CustomElementRegistry; class Window; }\nnamespace Web::Layout::RustFFI { struct DocumentHost; struct BegunRead; }\nnamespace Web::CSS::Parser::ValueParserFFI { struct DeclarationBlock; }",
     );
     generate_ffi_header_strict(
         dom_config,
@@ -3262,6 +3275,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             manifest_dir.join("src/html/autocomplete.rs"),
             manifest_dir.join("src/html/available_images.rs"),
             manifest_dir.join("src/html/bitmap_image.rs"),
+            manifest_dir.join("src/html/decoded_image.rs"),
             manifest_dir.join("src/html/inner_text.rs"),
             manifest_dir.join("src/html/microsyntaxes.rs"),
             manifest_dir.join("src/html/text_directive.rs"),
@@ -3297,6 +3311,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             manifest_dir.join("src/html/text_area.rs"),
             manifest_dir.join("src/html/text_control.rs"),
             manifest_dir.join("src/html/title.rs"),
+            manifest_dir.join("src/mathml/mod.rs"),
+            manifest_dir.join("src/selection/caret_navigation.rs"),
+            manifest_dir.join("src/editing/algorithms.rs"),
         ],
         &out_dir,
         Path::new("DOM/RustFFI.h"),
@@ -4150,6 +4167,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .export
         .include
         .extend(["FfiCompositorAnimationRequest", "FfiCompositorAnimationHost"].map(String::from));
+    // Resnap selection reads the focused node and the targeted element, which C++ hands over as the cells it
+    // allocates.
+    layout_config.export.exclude.push("NodeCell".to_string());
+    layout_config
+        .export
+        .rename
+        .insert("NodeCell".to_string(), "Web::DOM::Node".to_string());
     // The line content of a text geometry source is opaque to C++, which holds it by pointer.
     layout_config
         .after_includes
@@ -4203,6 +4227,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             manifest_dir.join("src/painting/vector_image_cache.rs"),
             manifest_dir.join("src/painting/recorded_scrolling.rs"),
             manifest_dir.join("src/painting/rasterize.rs"),
+            manifest_dir.join("src/svg/filter.rs"),
         ],
         &out_dir,
         Path::new("Layout/LayoutRustFFI.h"),
