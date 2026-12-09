@@ -1,0 +1,60 @@
+name: Windows fork baseline
+
+on:
+  push:
+    branches: [windows-dev]
+    paths:
+      - '.github/workflows/windows-fork-baseline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-fork-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-x64:
+    if: github.repository == 'w0uFF/ladybird'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record revision
+        shell: pwsh
+        run: git rev-parse HEAD
+      - name: Build native Release using upstream build action
+        uses: ./.github/actions/build
+        with:
+          os: Windows
+          arch: x86_64
+          toolchain: ClangCL
+          build_preset: Release
+          use_caches: 'false'
+      - name: Verify installed executable
+        shell: pwsh
+        run: |
+          $browser = Get-ChildItem Install -Recurse -Filter ladybird.exe | Select-Object -First 1
+          if (-not $browser) { throw 'Installed ladybird.exe not found' }
+          $browser.FullName
+          Get-ChildItem Install -Recurse -Filter *.exe | Select-Object FullName
+      - name: Upload experimental installed tree
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ladybird-windows-x64-unverified
+          path: Install/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run upstream regression tests
+        shell: pwsh
+        run: ctest --test-dir Build --parallel 2 --output-on-failure --timeout 1800 --no-tests=error
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-p0-test-log
+          path: Build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
