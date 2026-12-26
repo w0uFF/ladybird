@@ -1,3 +1,6 @@
+The ladybird team already has a windows native port working in their dev build they will release it to public soon, so I stopped this project. 
+
+
 # Ladybird — Windows Port
 
 > [!NOTE]
